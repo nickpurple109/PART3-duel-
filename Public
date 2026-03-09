@@ -1,0 +1,1016 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Declare Duel — Online</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@400;700;900&family=Cinzel:wght@400;600;700&family=EB+Garamond:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
+<script src="/socket.io/socket.io.js"></script>
+<style>
+:root {
+  --gold: #c9a84c; --gold-light: #f0d080; --gold-dim: #7a6030;
+  --deep: #0a0805; --dark: #100e0a; --card-bg: #1a1710;
+  --crimson: #8b1a1a; --crimson-bright: #cc2222;
+  --emerald: #1a4a2a; --emerald-bright: #22aa55;
+  --text: #e8dfc0; --text-dim: #8a7a5a; --border: #3a3020;
+  --purple: #6a3a8a; --purple-bright: #cc88ff;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  background: var(--deep); color: var(--text);
+  font-family: 'EB Garamond', serif; min-height:100vh; overflow-x:hidden;
+  background-image: radial-gradient(ellipse at 20% 0%, rgba(201,168,76,0.06) 0%, transparent 60%),
+    radial-gradient(ellipse at 80% 100%, rgba(139,26,26,0.08) 0%, transparent 60%);
+}
+body::before {
+  content:''; position:fixed; inset:0; pointer-events:none; z-index:1000; opacity:0.4;
+  background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+}
+#app { max-width:920px; margin:0 auto; padding:20px; position:relative; }
+
+/* ---- LOBBY ---- */
+#lobby {
+  min-height:100vh; display:flex; flex-direction:column;
+  align-items:center; justify-content:center; gap:28px; text-align:center;
+}
+.logo {
+  font-family:'Cinzel Decorative',cursive; font-size:clamp(2rem,6vw,3.5rem);
+  font-weight:900; color:var(--gold);
+  text-shadow:0 0 40px rgba(201,168,76,0.5),0 2px 0 rgba(0,0,0,0.8);
+  animation:titleGlow 3s ease-in-out infinite alternate;
+}
+@keyframes titleGlow {
+  from{text-shadow:0 0 20px rgba(201,168,76,0.3),0 2px 0 rgba(0,0,0,0.8);}
+  to{text-shadow:0 0 60px rgba(201,168,76,0.6),0 0 100px rgba(201,168,76,0.2),0 2px 0 rgba(0,0,0,0.8);}
+}
+.subtitle { font-family:'Cinzel',serif; font-size:0.7rem; letter-spacing:0.3em; color:var(--gold-dim); text-transform:uppercase; }
+.lobby-card {
+  background:linear-gradient(145deg,#1a1710,#100e0a);
+  border:1px solid var(--border); border-radius:8px;
+  padding:36px 48px; max-width:420px; width:90%;
+  box-shadow:0 0 60px rgba(0,0,0,0.5);
+}
+.lobby-title { font-family:'Cinzel',serif; font-size:1rem; color:var(--gold); letter-spacing:0.15em; margin-bottom:20px; text-transform:uppercase; }
+.field-group { display:flex; flex-direction:column; gap:8px; margin-bottom:20px; text-align:left; }
+.field-label { font-family:'Cinzel',serif; font-size:0.6rem; letter-spacing:0.2em; color:var(--text-dim); text-transform:uppercase; }
+.field-input {
+  background:rgba(0,0,0,0.4); border:1px solid var(--border); border-radius:4px;
+  padding:10px 14px; color:var(--text); font-family:'EB Garamond',serif; font-size:1rem;
+  outline:none; transition:border-color 0.2s;
+}
+.field-input:focus { border-color:var(--gold-dim); }
+.field-input::placeholder { color:var(--text-dim); }
+.btn {
+  font-family:'Cinzel',serif; font-size:0.75rem; font-weight:700;
+  letter-spacing:0.15em; text-transform:uppercase;
+  padding:12px 24px; border-radius:4px; border:1.5px solid;
+  cursor:pointer; transition:all 0.2s; white-space:nowrap; width:100%;
+}
+.btn-gold {
+  background:linear-gradient(135deg,rgba(201,168,76,0.18),rgba(201,168,76,0.08));
+  border-color:var(--gold); color:var(--gold);
+}
+.btn-gold:hover { box-shadow:0 0 30px rgba(201,168,76,0.3); }
+.btn-gold:disabled { opacity:0.3; cursor:not-allowed; }
+.btn-crimson {
+  background:linear-gradient(135deg,rgba(139,26,26,0.2),rgba(139,26,26,0.1));
+  border-color:var(--crimson); color:#dd5555;
+}
+.btn-crimson:hover { border-color:var(--crimson-bright); box-shadow:0 0 20px rgba(204,34,34,0.2); }
+.btn-emerald {
+  background:linear-gradient(135deg,rgba(26,74,42,0.2),rgba(26,74,42,0.1));
+  border-color:var(--emerald); color:#44bb77;
+}
+.btn-emerald:hover { border-color:var(--emerald-bright); box-shadow:0 0 20px rgba(34,170,85,0.2); }
+
+.status-msg {
+  font-family:'Cinzel',serif; font-size:0.8rem; letter-spacing:0.1em;
+  color:var(--text-dim); font-style:italic; min-height:24px;
+}
+.pulse { animation:pulse 1.5s ease-in-out infinite; }
+@keyframes pulse { 0%,100%{opacity:0.5;} 50%{opacity:1;} }
+
+.divider { width:100%; height:1px; background:linear-gradient(90deg,transparent,var(--border),transparent); margin:4px 0; }
+
+/* ---- GAME ---- */
+#game { display:none; }
+
+.topbar {
+  display:flex; justify-content:space-between; align-items:center;
+  padding:10px 16px; background:linear-gradient(135deg,rgba(26,23,16,0.95),rgba(16,14,10,0.95));
+  border:1px solid var(--border); border-radius:4px; margin-bottom:16px;
+  font-family:'Cinzel',serif; flex-wrap:wrap; gap:10px;
+}
+.topbar-player { display:flex; flex-direction:column; align-items:center; }
+.topbar-name { font-size:0.75rem; color:var(--text); font-weight:700; }
+.topbar-wins { font-size:1.3rem; font-weight:700; color:var(--gold); }
+.topbar-label { font-size:0.55rem; letter-spacing:0.2em; color:var(--text-dim); text-transform:uppercase; }
+.topbar-center { text-align:center; }
+.topbar-round { font-family:'Cinzel Decorative',cursive; font-size:0.9rem; color:var(--gold-dim); }
+.topbar-info { font-size:0.6rem; color:var(--text-dim); letter-spacing:0.1em; }
+.topbar-divider { width:1px; height:44px; background:linear-gradient(180deg,transparent,var(--gold-dim),transparent); }
+
+/* Connection badge */
+.conn-badge {
+  font-family:'Cinzel',serif; font-size:0.55rem; letter-spacing:0.15em;
+  padding:3px 10px; border-radius:20px; border:1px solid;
+  text-transform:uppercase;
+}
+.conn-badge.online { border-color:var(--emerald-bright); color:var(--emerald-bright); background:rgba(26,74,42,0.2); }
+.conn-badge.offline { border-color:var(--crimson-bright); color:var(--crimson-bright); background:rgba(139,26,26,0.2); }
+
+.table {
+  background:radial-gradient(ellipse at center,#0f1d14 0%,#080f0a 100%);
+  border:2px solid var(--border); border-radius:8px; padding:22px;
+  position:relative; overflow:hidden;
+  box-shadow:inset 0 0 60px rgba(0,0,0,0.6),0 0 40px rgba(0,0,0,0.4);
+}
+.table::before {
+  content:''; position:absolute; inset:0; pointer-events:none;
+  background:repeating-linear-gradient(45deg,transparent,transparent 40px,rgba(255,255,255,0.006) 40px,rgba(255,255,255,0.006) 41px);
+}
+
+.zone-label {
+  font-family:'Cinzel',serif; font-size:0.6rem; letter-spacing:0.3em;
+  text-transform:uppercase; color:var(--text-dim); margin-bottom:10px;
+  display:flex; align-items:center; gap:10px;
+}
+.zone-label::after { content:''; flex:1; height:1px; background:linear-gradient(90deg,var(--border),transparent); }
+
+/* Player info rows */
+.player-row {
+  display:flex; align-items:center; gap:14px; margin-bottom:12px;
+}
+.player-row.reverse { flex-direction:row-reverse; }
+.avatar {
+  width:42px; height:42px; border-radius:50%; flex-shrink:0;
+  display:flex; align-items:center; justify-content:center;
+  font-size:1.2rem; box-shadow:0 0 20px rgba(201,168,76,0.2);
+}
+.avatar.opp { background:radial-gradient(circle at 35% 35%,#3a2a4a,#1a0a2a); border:2px solid var(--gold-dim); }
+.avatar.me  { background:radial-gradient(circle at 35% 35%,#2a1a10,#100a05); border:2px solid var(--gold); }
+.pname { font-family:'Cinzel',serif; font-size:0.9rem; font-weight:700; }
+.pname.opp { color:var(--text); }
+.pname.me  { color:var(--gold); text-align:right; }
+.pcount { font-size:0.75rem; color:var(--text-dim); font-style:italic; }
+.pcount.me { text-align:right; }
+
+/* Hands */
+.hand { display:flex; flex-wrap:wrap; gap:9px; min-height:76px; align-items:center; }
+.card {
+  width:56px; height:82px; border-radius:6px; border:1.5px solid;
+  display:flex; align-items:center; justify-content:center;
+  font-family:'Cinzel',serif; font-weight:700; font-size:1.35rem;
+  cursor:pointer; position:relative; user-select:none; flex-shrink:0;
+  transition:transform 0.18s, box-shadow 0.18s, border-color 0.18s;
+}
+.card .pip-tl,.card .pip-br { position:absolute; font-size:0.58rem; font-weight:700; line-height:1; }
+.card .pip-tl { top:5px; left:5px; }
+.card .pip-br { bottom:5px; right:5px; transform:rotate(180deg); }
+
+.card.my-card {
+  background:linear-gradient(145deg,#1e1a12,#13100b);
+  border-color:var(--gold-dim); color:var(--gold);
+  box-shadow:0 4px 12px rgba(0,0,0,0.5),inset 0 1px 0 rgba(201,168,76,0.1);
+}
+.card.my-card .pip-tl,.card.my-card .pip-br { color:var(--gold-dim); }
+.card.my-card:hover:not(.disabled) {
+  transform:translateY(-9px) scale(1.04);
+  border-color:var(--gold); box-shadow:0 14px 32px rgba(0,0,0,0.6),0 0 22px rgba(201,168,76,0.28);
+}
+.card.my-card.selected {
+  transform:translateY(-14px) scale(1.06);
+  border-color:var(--gold-light);
+  box-shadow:0 18px 40px rgba(0,0,0,0.7),0 0 32px rgba(201,168,76,0.55);
+  background:linear-gradient(145deg,#2a2416,#1a1610);
+}
+.card.my-card.disabled { opacity:0.4; cursor:not-allowed; }
+
+.card.opp-back {
+  background:linear-gradient(145deg,#1a0a2a,#0f0618);
+  border-color:#4a2a6a; cursor:default;
+  box-shadow:0 4px 12px rgba(0,0,0,0.5);
+}
+.card.opp-back::after { content:'✦'; position:absolute; font-size:1.5rem; color:#4a2a6a; opacity:0.7; }
+
+.card.revealed-gold {
+  background:linear-gradient(145deg,#2a2416,#1a1610);
+  border-color:var(--gold); color:var(--gold-light); cursor:default;
+  animation:cardReveal 0.4s ease;
+}
+.card.revealed-gold .pip-tl,.card.revealed-gold .pip-br { color:var(--gold-dim); }
+.card.revealed-purple {
+  background:linear-gradient(145deg,#1a0a2a,#0f0618);
+  border-color:#8a4a9a; color:#dd99ff; cursor:default;
+  animation:cardReveal 0.4s ease;
+}
+.card.revealed-purple .pip-tl,.card.revealed-purple .pip-br { color:#6a3a8a; }
+@keyframes cardReveal { from{transform:rotateY(90deg) scale(0.8);opacity:0;} to{transform:rotateY(0) scale(1);opacity:1;} }
+
+/* Arena */
+.side-info { display:flex; gap:14px; justify-content:center; margin:10px 0; }
+.info-chip {
+  display:flex; align-items:center; gap:8px;
+  background:rgba(0,0,0,0.3); border:1px solid var(--border); border-radius:20px;
+  padding:4px 14px; font-family:'Cinzel',serif; font-size:0.62rem; color:var(--text-dim);
+}
+.info-chip span { color:var(--text); font-weight:600; }
+
+.arena {
+  display:flex; align-items:center; justify-content:center;
+  gap:28px; padding:18px 0; position:relative; min-height:140px;
+}
+.arena::before {
+  content:''; position:absolute; width:1px; height:100%;
+  background:linear-gradient(180deg,transparent,var(--border),transparent); left:50%;
+}
+.arena-slot { display:flex; flex-direction:column; align-items:center; gap:9px; width:115px; }
+.arena-slot-label { font-family:'Cinzel',serif; font-size:0.52rem; letter-spacing:0.2em; text-transform:uppercase; color:var(--text-dim); }
+.arena-card {
+  width:68px; height:98px; border-radius:7px; border:1.5px solid;
+  display:flex; align-items:center; justify-content:center;
+  font-family:'Cinzel',serif; font-size:1.7rem; font-weight:700;
+  position:relative; box-shadow:0 8px 24px rgba(0,0,0,0.6);
+}
+.arena-card.empty { border-color:rgba(58,48,32,0.35); background:rgba(10,8,5,0.4); color:rgba(58,48,32,0.3); font-size:1.8rem; }
+.arena-card.me-played { background:linear-gradient(145deg,#2a2416,#1a1610); border-color:var(--gold); color:var(--gold-light); animation:cardDrop 0.45s cubic-bezier(0.34,1.56,0.64,1); }
+.arena-card.opp-played { background:linear-gradient(145deg,#1a0a2a,#0f0618); border-color:#6a3a8a; color:#dd99ff; animation:cardDrop 0.45s cubic-bezier(0.34,1.56,0.64,1); }
+.arena-card.me-reveal { background:linear-gradient(145deg,#2a2416,#1a1610); border-color:var(--gold-light); color:var(--gold-light); animation:cardReveal 0.45s ease; }
+.arena-card.opp-reveal { background:linear-gradient(145deg,#1a0a2a,#0f0618); border-color:#aa66cc; color:#dd99ff; animation:cardReveal 0.45s ease; }
+@keyframes cardDrop { from{transform:scale(0.5) translateY(20px);opacity:0;} to{transform:scale(1) translateY(0);opacity:1;} }
+.decl-badge {
+  font-family:'Cinzel',serif; font-size:0.72rem; padding:3px 11px;
+  border-radius:20px; font-weight:600; letter-spacing:0.08em;
+}
+.decl-badge.me { background:rgba(201,168,76,0.15); border:1px solid var(--gold-dim); color:var(--gold); }
+.decl-badge.opp { background:rgba(106,58,138,0.3); border:1px solid #6a3a8a; color:#cc88ff; }
+.arena-vs { font-family:'Cinzel Decorative',cursive; font-size:1.15rem; color:var(--gold-dim); text-shadow:0 0 20px rgba(201,168,76,0.3); }
+
+/* Phase bar */
+.phase-bar {
+  display:flex; align-items:center; justify-content:center; gap:14px; margin:12px 0;
+  font-family:'Cinzel',serif; font-size:0.62rem; color:var(--text-dim);
+  letter-spacing:0.14em; text-transform:uppercase;
+}
+.phase-step { display:flex; align-items:center; gap:5px; opacity:0.38; transition:opacity 0.3s; }
+.phase-step.active { opacity:1; color:var(--gold); }
+.phase-step.done { opacity:0.55; }
+.phase-dot { width:5px; height:5px; border-radius:50%; background:currentColor; }
+.phase-arr { opacity:0.28; }
+
+/* Instruction */
+.instr { text-align:center; font-style:italic; color:var(--text-dim); font-size:0.85rem; padding:6px; min-height:28px; }
+.instr strong { color:var(--gold); font-style:normal; }
+
+/* Action panel */
+.action-panel {
+  background:linear-gradient(135deg,rgba(16,14,10,0.95),rgba(20,18,12,0.95));
+  border:1px solid var(--border); border-top:1px solid rgba(201,168,76,0.14);
+  padding:14px 18px; margin-top:14px; border-radius:4px;
+}
+.action-row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.action-label { font-family:'Cinzel',serif; font-size:0.62rem; letter-spacing:0.18em; color:var(--text-dim); text-transform:uppercase; }
+.decl-group {
+  display:flex; align-items:center; gap:8px; background:rgba(0,0,0,0.3);
+  border:1px solid var(--border); border-radius:4px; padding:5px 11px;
+}
+.decl-lbl { font-family:'Cinzel',serif; font-size:0.62rem; color:var(--text-dim); letter-spacing:0.14em; text-transform:uppercase; }
+.decl-btns { display:flex; gap:3px; }
+.decl-btn {
+  width:31px; height:31px; border-radius:3px; border:1px solid var(--border);
+  background:rgba(26,23,16,0.8); color:var(--text-dim);
+  font-family:'Cinzel',serif; font-size:0.82rem; font-weight:600;
+  cursor:pointer; transition:all 0.14s; display:flex; align-items:center; justify-content:center;
+}
+.decl-btn:hover { border-color:var(--gold-dim); color:var(--gold); }
+.decl-btn.active { border-color:var(--gold); background:rgba(201,168,76,0.15); color:var(--gold-light); box-shadow:0 0 10px rgba(201,168,76,0.2); }
+.call-section { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+.waiting-msg { font-family:'Cinzel',serif; font-size:0.75rem; color:var(--text-dim); font-style:italic; animation:pulse 1.5s ease-in-out infinite; }
+
+/* Log */
+.log-section { margin-top:14px; }
+.log-title {
+  font-family:'Cinzel',serif; font-size:0.58rem; letter-spacing:0.28em;
+  color:var(--text-dim); text-transform:uppercase; margin-bottom:7px;
+  display:flex; align-items:center; gap:10px;
+}
+.log-title::before,.log-title::after { content:''; flex:1; height:1px; }
+.log-title::before { background:linear-gradient(90deg,transparent,var(--border)); }
+.log-title::after { background:linear-gradient(90deg,var(--border),transparent); }
+.log-list { max-height:170px; overflow-y:auto; display:flex; flex-direction:column-reverse; gap:4px; scrollbar-width:thin; scrollbar-color:var(--border) transparent; }
+.log-entry {
+  font-size:0.8rem; line-height:1.5; padding:5px 11px;
+  border-left:2px solid; border-radius:0 3px 3px 0; animation:logSlide 0.3s ease;
+}
+@keyframes logSlide { from{opacity:0;transform:translateX(-8px);} to{opacity:1;transform:translateX(0);} }
+.log-entry.win { border-color:var(--emerald-bright); background:rgba(26,74,42,0.15); color:#88ddaa; }
+.log-entry.loss { border-color:var(--crimson-bright); background:rgba(139,26,26,0.15); color:#dd8888; }
+.log-entry.neutral { border-color:var(--gold-dim); background:rgba(201,168,76,0.07); color:var(--text); }
+.log-entry em { font-style:normal; color:var(--gold); }
+
+/* Overlay */
+.overlay {
+  position:fixed; inset:0; background:rgba(0,0,0,0.87);
+  display:flex; align-items:center; justify-content:center;
+  z-index:500; animation:fadeIn 0.35s ease; backdrop-filter:blur(5px);
+}
+@keyframes fadeIn { from{opacity:0;} to{opacity:1;} }
+.overlay-box {
+  background:linear-gradient(145deg,#1a1710,#100e0a);
+  border:2px solid var(--gold-dim); border-radius:8px;
+  padding:38px 56px; text-align:center;
+  box-shadow:0 0 80px rgba(0,0,0,0.8),0 0 40px rgba(201,168,76,0.1);
+  animation:boxPop 0.45s cubic-bezier(0.34,1.56,0.64,1);
+  max-width:480px; width:90%;
+}
+@keyframes boxPop { from{transform:scale(0.7);opacity:0;} to{transform:scale(1);opacity:1;} }
+.overlay-icon { font-size:2.8rem; margin-bottom:14px; }
+.overlay-title { font-family:'Cinzel Decorative',cursive; font-size:1.7rem; font-weight:900; margin-bottom:9px; }
+.overlay-title.victory { color:var(--gold); text-shadow:0 0 30px rgba(201,168,76,0.5); }
+.overlay-title.defeat  { color:var(--crimson-bright); text-shadow:0 0 30px rgba(204,34,34,0.4); }
+.overlay-title.neutral { color:var(--text); }
+.overlay-sub { font-size:0.95rem; color:var(--text-dim); margin-bottom:22px; line-height:1.6; }
+.overlay-stats { display:flex; gap:18px; justify-content:center; margin-bottom:26px; }
+.ostat { text-align:center; }
+.ostat-label { font-family:'Cinzel',serif; font-size:0.58rem; letter-spacing:0.2em; color:var(--text-dim); display:block; }
+.ostat-value { font-family:'Cinzel',serif; font-size:1.4rem; font-weight:700; color:var(--text); }
+
+/* Audio controls */
+.audio-bar { display:flex; justify-content:center; gap:10px; margin-top:14px; }
+.audio-btn {
+  font-family:'Cinzel',serif; font-size:0.58rem; letter-spacing:0.14em;
+  padding:5px 13px; border-radius:20px; border:1px solid var(--border);
+  background:rgba(0,0,0,0.35); color:var(--text-dim); cursor:pointer; transition:all 0.2s;
+}
+.audio-btn:hover { border-color:var(--gold-dim); color:var(--gold); }
+.audio-btn.off { opacity:0.42; }
+
+@media(max-width:600px){
+  #app{padding:10px;} .topbar{gap:6px;}
+  .card{width:46px;height:68px;font-size:1.05rem;}
+  .arena{gap:14px;} .lobby-card{padding:24px 22px;}
+  .overlay-box{padding:28px 22px;}
+}
+</style>
+</head>
+<body>
+<div id="app">
+
+<!-- ===== LOBBY ===== -->
+<div id="lobby">
+  <div class="logo">Declare Duel</div>
+  <div class="subtitle">Online 1v1 Bluffing Duel</div>
+
+  <div class="lobby-card">
+    <div class="lobby-title">⚔ Enter the Arena</div>
+    <div class="field-group">
+      <div class="field-label">Your Name</div>
+      <input class="field-input" id="nameInput" maxlength="18" placeholder="Enter your name..." autocomplete="off">
+    </div>
+    <button class="btn btn-gold" id="findBtn" onclick="findMatch()">⚔ Find Match</button>
+    <div style="height:14px"></div>
+    <div class="status-msg" id="lobbyStatus"></div>
+  </div>
+
+  <div class="audio-bar">
+    <button class="audio-btn" id="bgmBtn2" onclick="handleBGMToggle()">🎵 Music: ON</button>
+    <button class="audio-btn" id="muteBtn2" onclick="handleMuteToggle()">🔊 Sound: ON</button>
+  </div>
+</div>
+
+<!-- ===== GAME ===== -->
+<div id="game">
+  <!-- Top bar -->
+  <div class="topbar">
+    <div class="topbar-player">
+      <div class="topbar-label">Opponent</div>
+      <div class="topbar-name" id="oppNameBar">—</div>
+      <div class="topbar-wins" id="oppWinsBar">0</div>
+    </div>
+    <div class="topbar-divider"></div>
+    <div class="topbar-center">
+      <div class="topbar-round" id="roundBar">Round 1</div>
+      <div class="topbar-info" id="deckBar">Deck: — · Discard: —</div>
+      <div style="margin-top:5px"><span class="conn-badge online" id="connBadge">● Online</span></div>
+    </div>
+    <div class="topbar-divider"></div>
+    <div class="topbar-player" style="align-items:flex-end">
+      <div class="topbar-label">You</div>
+      <div class="topbar-name" id="myNameBar">—</div>
+      <div class="topbar-wins" id="myWinsBar">0</div>
+    </div>
+  </div>
+
+  <!-- Table -->
+  <div class="table">
+    <!-- Opponent zone -->
+    <div id="oppZone">
+      <div class="zone-label">Opponent's Hand</div>
+      <div class="player-row">
+        <div class="avatar opp">🎭</div>
+        <div>
+          <div class="pname opp" id="oppName">Opponent</div>
+          <div class="pcount" id="oppCount">— cards</div>
+        </div>
+      </div>
+      <div class="hand" id="oppHand"></div>
+    </div>
+
+    <!-- Side info -->
+    <div class="side-info">
+      <div class="info-chip">🂠 Deck <span id="deckCount">—</span></div>
+      <div class="info-chip">🗑 Discard <span id="discardCount">—</span></div>
+    </div>
+
+    <!-- Arena -->
+    <div class="arena">
+      <div class="arena-slot">
+        <div class="arena-slot-label">Opp's Play</div>
+        <div class="arena-card empty" id="oppArenaCard">?</div>
+        <div class="decl-badge opp" id="oppDeclBadge" style="visibility:hidden">—</div>
+      </div>
+      <div class="arena-vs">⚔</div>
+      <div class="arena-slot">
+        <div class="arena-slot-label">Your Play</div>
+        <div class="arena-card empty" id="myArenaCard">?</div>
+        <div class="decl-badge me" id="myDeclBadge" style="visibility:hidden">—</div>
+      </div>
+    </div>
+
+    <!-- Phase bar -->
+    <div class="phase-bar">
+      <div class="phase-step" id="ph1"><div class="phase-dot"></div> Select Card</div>
+      <div class="phase-arr">›</div>
+      <div class="phase-step" id="ph2"><div class="phase-dot"></div> Declare</div>
+      <div class="phase-arr">›</div>
+      <div class="phase-step" id="ph3"><div class="phase-dot"></div> Call / Pass</div>
+      <div class="phase-arr">›</div>
+      <div class="phase-step" id="ph4"><div class="phase-dot"></div> Resolve</div>
+    </div>
+
+    <div class="instr" id="instr">Waiting...</div>
+
+    <!-- Action panel -->
+    <div class="action-panel">
+      <div class="action-row" id="actionRow"></div>
+    </div>
+
+    <!-- My zone -->
+    <div id="myZone" style="margin-top:18px">
+      <div class="player-row reverse">
+        <div class="avatar me">🧙</div>
+        <div style="text-align:right">
+          <div class="pname me" id="myName">You</div>
+          <div class="pcount me" id="myCount">— cards</div>
+        </div>
+      </div>
+      <div class="zone-label" style="flex-direction:row-reverse">
+        Your Hand
+        <span style="flex:1;height:1px;background:linear-gradient(90deg,transparent,var(--border));display:block"></span>
+      </div>
+      <div class="hand" id="myHand"></div>
+    </div>
+  </div>
+
+  <!-- Log -->
+  <div class="log-section">
+    <div class="log-title">Chronicle of Duels</div>
+    <div class="log-list" id="logList"></div>
+  </div>
+
+  <!-- Audio controls -->
+  <div class="audio-bar" style="margin-top:12px">
+    <button class="audio-btn" id="bgmBtn" onclick="handleBGMToggle()">🎵 Music: ON</button>
+    <button class="audio-btn" id="muteBtn" onclick="handleMuteToggle()">🔊 Sound: ON</button>
+  </div>
+</div>
+
+</div><!-- #app -->
+
+<!-- Overlays injected dynamically -->
+
+<script>
+// ===================== SOCKET =====================
+const socket = io();
+let myId = null;
+let gs = null; // local state mirror
+let selectedCard = null;
+let selectedDecl = null;
+let myPhase = 'wait'; // wait | select | declare | call | call-wait | resolve | resolve-wait
+let myTurnToCall = false;
+
+socket.on('connect', () => {
+  myId = socket.id;
+  updateConnBadge(true);
+});
+socket.on('disconnect', () => updateConnBadge(false));
+
+socket.on('waiting', () => {
+  setLobbyStatus('⏳ Waiting for an opponent to join…', true);
+  Audio.startBGM();
+});
+
+socket.on('game_start', (state) => {
+  gs = state;
+  showGame();
+  applyState(state);
+  Audio.startBGM();
+  Audio.cardPlay();
+  addLog('⚔ The duel begins!', 'neutral');
+});
+
+socket.on('state_update', (state) => {
+  gs = state;
+  applyState(state);
+});
+
+socket.on('play_received', () => {
+  // My play was registered — waiting for opponent
+  myPhase = 'wait-opp';
+  renderActionPanel();
+  setInstr('Card played. <strong>Waiting for opponent…</strong>');
+  Audio.cardPlay();
+});
+
+socket.on('opp_played', () => {
+  // Opponent played — if I haven't yet, let me know
+  if (myPhase === 'select' || myPhase === 'declare') {
+    addLog('Opponent has played their card.', 'neutral');
+  }
+});
+
+socket.on('round_resolve', ({ result, plays, scores, myId: mid, gameOver, winnerId }) => {
+  myId = mid;
+  showResolve(result, plays, scores, gameOver, winnerId);
+});
+
+socket.on('waiting_next_round', () => {
+  setInstr('Waiting for opponent to be ready…');
+  renderActionPanel();
+});
+
+socket.on('opp_disconnected', () => {
+  showDisconnectOverlay();
+  Audio.gameLose();
+});
+
+// ===================== LOBBY =====================
+function findMatch() {
+  const name = document.getElementById('nameInput').value.trim() || 'Duelist';
+  socket.emit('set_name', name);
+  socket.emit('join_queue');
+  document.getElementById('findBtn').disabled = true;
+  setLobbyStatus('🔍 Searching for an opponent…', true);
+  Audio.init(); Audio.resume();
+}
+
+function setLobbyStatus(msg, pulse) {
+  const el = document.getElementById('lobbyStatus');
+  el.textContent = msg;
+  el.className = 'status-msg' + (pulse ? ' pulse' : '');
+}
+
+function showGame() {
+  document.getElementById('lobby').style.display = 'none';
+  document.getElementById('game').style.display = 'block';
+}
+
+// ===================== STATE APPLY =====================
+function applyState(s) {
+  gs = s;
+  myId = s.myId;
+
+  // Top bar
+  document.getElementById('myNameBar').textContent = s.myName;
+  document.getElementById('oppNameBar').textContent = s.oppName;
+  document.getElementById('myWinsBar').textContent = s.myWins;
+  document.getElementById('oppWinsBar').textContent = s.oppWins;
+  document.getElementById('roundBar').textContent = `Round ${s.round}`;
+  document.getElementById('deckBar').textContent = `Deck: ${s.deckCount} · Discard: ${s.discardCount}`;
+  document.getElementById('myName').textContent = s.myName;
+  document.getElementById('oppName').textContent = s.oppName;
+  document.getElementById('deckCount').textContent = s.deckCount;
+  document.getElementById('discardCount').textContent = s.discardCount;
+  document.getElementById('myCount').textContent = `${s.myHand.length} card${s.myHand.length!==1?'s':''}`;
+  document.getElementById('oppCount').textContent = `${s.oppHandCount} card${s.oppHandCount!==1?'s':''}`;
+
+  // Opponent hand (face down)
+  const oppHand = document.getElementById('oppHand');
+  oppHand.innerHTML = '';
+  for (let i = 0; i < s.oppHandCount; i++) {
+    const el = document.createElement('div');
+    el.className = 'card opp-back';
+    oppHand.appendChild(el);
+  }
+
+  // Arena reset
+  resetArena();
+
+  // Determine phase for this player
+  if (s.phase === 'play') {
+    if (s.myPlayed) {
+      myPhase = 'wait-opp';
+      showMyPlayInArena(s.myPlayed);
+    } else {
+      myPhase = 'select';
+      selectedCard = null; selectedDecl = null;
+    }
+  } else if (s.phase === 'call') {
+    showMyPlayInArena(s.myPlayed);
+    showOppPlayInArena(s.oppPlayed);
+    if (s.isMyTurnToCall) {
+      myPhase = 'call';
+    } else {
+      myPhase = 'call-wait';
+    }
+  }
+
+  renderMyHand();
+  renderPhaseBar();
+  renderActionPanel();
+  updateInstrFromPhase();
+}
+
+function resetArena() {
+  const myAC = document.getElementById('myArenaCard');
+  const oppAC = document.getElementById('oppArenaCard');
+  myAC.className = 'arena-card empty'; myAC.textContent = '?';
+  oppAC.className = 'arena-card empty'; oppAC.textContent = '?';
+  document.getElementById('myDeclBadge').style.visibility = 'hidden';
+  document.getElementById('oppDeclBadge').style.visibility = 'hidden';
+}
+
+function showMyPlayInArena(play) {
+  if (!play) return;
+  const myAC = document.getElementById('myArenaCard');
+  myAC.className = 'arena-card me-played';
+  myAC.textContent = '?';
+  document.getElementById('myDeclBadge').style.visibility = 'visible';
+  document.getElementById('myDeclBadge').textContent = `Declares: ${play.declaration}`;
+}
+
+function showOppPlayInArena(play) {
+  if (!play) return;
+  const oppAC = document.getElementById('oppArenaCard');
+  oppAC.className = 'arena-card opp-played';
+  oppAC.textContent = '?';
+  document.getElementById('oppDeclBadge').style.visibility = 'visible';
+  document.getElementById('oppDeclBadge').textContent = `Declares: ${play.declaration}`;
+}
+
+function renderMyHand() {
+  const hand = document.getElementById('myHand');
+  hand.innerHTML = '';
+  if (!gs) return;
+  gs.myHand.forEach((val, idx) => {
+    const el = document.createElement('div');
+    el.className = 'card my-card';
+    if (selectedCard === idx) el.classList.add('selected');
+    if (myPhase !== 'select') el.classList.add('disabled');
+    el.innerHTML = `<span class="pip-tl">${val}</span>${val}<span class="pip-br">${val}</span>`;
+    if (myPhase === 'select') {
+      el.addEventListener('click', () => pickCard(idx));
+      el.addEventListener('mouseenter', () => Audio.hover());
+    }
+    hand.appendChild(el);
+  });
+}
+
+function renderPhaseBar() {
+  const phaseMap = { select:0, declare:1, call:2, 'call-wait':2, resolve:3, 'resolve-wait':3, 'wait-opp':0 };
+  const current = phaseMap[myPhase] ?? 0;
+  ['ph1','ph2','ph3','ph4'].forEach((id,i) => {
+    const el = document.getElementById(id);
+    el.classList.remove('active','done');
+    if (i === current) el.classList.add('active');
+    else if (i < current) el.classList.add('done');
+  });
+}
+
+function renderActionPanel() {
+  const row = document.getElementById('actionRow');
+  row.innerHTML = '';
+
+  if (myPhase === 'select') {
+    row.innerHTML = '<span class="action-label">Select a card from your hand</span>';
+
+  } else if (myPhase === 'declare') {
+    // Declaration buttons
+    const dg = document.createElement('div');
+    dg.className = 'decl-group';
+    const lbl = document.createElement('span');
+    lbl.className = 'decl-lbl'; lbl.textContent = 'Declare:';
+    dg.appendChild(lbl);
+    const db = document.createElement('div');
+    db.className = 'decl-btns';
+    [2,3,4,5,6,7,8,9,10].forEach(v => {
+      const btn = document.createElement('button');
+      btn.className = 'decl-btn' + (selectedDecl === v ? ' active' : '');
+      btn.textContent = v;
+      btn.onmouseenter = () => Audio.hover();
+      btn.onclick = () => { Audio.cardPick(); selectedDecl = v; renderActionPanel(); };
+      db.appendChild(btn);
+    });
+    dg.appendChild(db); row.appendChild(dg);
+
+    const playBtn = document.createElement('button');
+    playBtn.className = 'btn btn-gold'; playBtn.style.width='auto';
+    playBtn.textContent = '⚔ Play Card';
+    playBtn.disabled = selectedDecl === null;
+    playBtn.onclick = playCard;
+    row.appendChild(playBtn);
+
+    const backBtn = document.createElement('button');
+    backBtn.className = 'btn btn-crimson'; backBtn.style.width='auto';
+    backBtn.textContent = '↩ Back';
+    backBtn.onclick = () => { selectedCard = null; selectedDecl = null; myPhase = 'select'; renderMyHand(); renderPhaseBar(); renderActionPanel(); updateInstrFromPhase(); };
+    row.appendChild(backBtn);
+
+  } else if (myPhase === 'wait-opp') {
+    row.innerHTML = '<span class="waiting-msg">⏳ Waiting for opponent to play…</span>';
+
+  } else if (myPhase === 'call') {
+    const cs = document.createElement('div');
+    cs.className = 'call-section';
+
+    const callBtn = document.createElement('button');
+    callBtn.className = 'btn btn-crimson'; callBtn.style.width='auto';
+    callBtn.textContent = '🔍 Call Bluff!';
+    callBtn.onclick = () => { Audio.callBluff(); socket.emit('call_action', { action: 'bluff' }); myPhase = 'resolve-wait'; renderActionPanel(); };
+    cs.appendChild(callBtn);
+
+    const passBtn = document.createElement('button');
+    passBtn.className = 'btn btn-emerald'; passBtn.style.width='auto';
+    passBtn.textContent = '✓ Believe & Pass';
+    passBtn.onclick = () => { socket.emit('call_action', { action: 'pass' }); myPhase = 'resolve-wait'; renderActionPanel(); };
+    cs.appendChild(passBtn);
+
+    row.appendChild(cs);
+
+  } else if (myPhase === 'call-wait') {
+    row.innerHTML = '<span class="waiting-msg">⏳ Opponent deciding whether to call bluff…</span>';
+
+  } else if (myPhase === 'resolve') {
+    const btn = document.createElement('button');
+    btn.className = 'btn btn-gold'; btn.style.width='auto';
+    btn.textContent = '⚔ Ready for Next Round';
+    btn.onclick = () => { socket.emit('next_round'); myPhase = 'resolve-wait'; renderActionPanel(); };
+    row.appendChild(btn);
+
+  } else if (myPhase === 'resolve-wait') {
+    row.innerHTML = '<span class="waiting-msg">⏳ Waiting for opponent…</span>';
+  }
+}
+
+function updateInstrFromPhase() {
+  if (myPhase === 'select') setInstr('Select a card from your hand to play.');
+  else if (myPhase === 'declare') setInstr('Choose a <strong>declaration</strong> — bluff or truth — then play.');
+  else if (myPhase === 'wait-opp') setInstr('Card played. <strong>Waiting for opponent…</strong>');
+  else if (myPhase === 'call') setInstr(`Opponent declares <strong>${gs.oppPlayed?.declaration ?? '?'}</strong>. Do you believe them?`);
+  else if (myPhase === 'call-wait') setInstr('Opponent is deciding whether to call your bluff…');
+  else if (myPhase === 'resolve') setInstr('Round complete. Ready for the next?');
+  else if (myPhase === 'resolve-wait') setInstr('Waiting for opponent to confirm next round…');
+}
+
+function setInstr(html) {
+  document.getElementById('instr').innerHTML = html;
+}
+
+// ===================== GAME ACTIONS =====================
+function pickCard(idx) {
+  if (myPhase !== 'select') return;
+  Audio.cardPick();
+  selectedCard = idx;
+  selectedDecl = gs.myHand[idx]; // default truth
+  myPhase = 'declare';
+  renderMyHand();
+  renderPhaseBar();
+  renderActionPanel();
+  updateInstrFromPhase();
+}
+
+function playCard() {
+  if (selectedCard === null || selectedDecl === null) return;
+  socket.emit('play_card', { cardIndex: selectedCard, declaration: selectedDecl });
+  // Optimistically show card played
+  const myAC = document.getElementById('myArenaCard');
+  myAC.className = 'arena-card me-played'; myAC.textContent = '?';
+  document.getElementById('myDeclBadge').style.visibility = 'visible';
+  document.getElementById('myDeclBadge').textContent = `Declares: ${selectedDecl}`;
+  myPhase = 'wait-opp';
+  renderMyHand();
+  renderPhaseBar();
+  renderActionPanel();
+  updateInstrFromPhase();
+  Audio.cardPlay();
+  setTimeout(() => Audio.declare(), 160);
+}
+
+// ===================== ROUND RESOLVE =====================
+function showResolve(result, plays, scores, gameOver, winnerId) {
+  Audio.reveal();
+
+  // Reveal cards in arena
+  const myPlay = plays[myId];
+  const oppId = gs.playerOrder.find(id => id !== myId);
+  const oppPlay = plays[oppId];
+
+  if (myPlay) {
+    const myAC = document.getElementById('myArenaCard');
+    myAC.className = 'arena-card me-reveal';
+    myAC.innerHTML = `<span style="position:absolute;top:4px;left:5px;font-size:0.55rem;color:var(--gold-dim)">${myPlay.card}</span>${myPlay.card}<span style="position:absolute;bottom:4px;right:5px;font-size:0.55rem;color:var(--gold-dim);transform:rotate(180deg)">${myPlay.card}</span>`;
+    document.getElementById('myDeclBadge').textContent = `Declared: ${myPlay.declaration}`;
+  }
+  if (oppPlay) {
+    const oppAC = document.getElementById('oppArenaCard');
+    oppAC.className = 'arena-card opp-reveal';
+    oppAC.innerHTML = `<span style="position:absolute;top:4px;left:5px;font-size:0.55rem;color:#6a3a8a">${oppPlay.card}</span>${oppPlay.card}<span style="position:absolute;bottom:4px;right:5px;font-size:0.55rem;color:#6a3a8a;transform:rotate(180deg)">${oppPlay.card}</span>`;
+    document.getElementById('oppDeclBadge').textContent = `Declared: ${oppPlay.declaration}`;
+    document.getElementById('oppDeclBadge').style.visibility = 'visible';
+  }
+
+  // Score update
+  if (scores) {
+    document.getElementById('myWinsBar').textContent = scores[myId] ?? 0;
+    document.getElementById('oppWinsBar').textContent = scores[oppId] ?? 0;
+  }
+
+  // Log
+  const isWin = result.winner === myId;
+  const isLoss = result.loser === myId && result.winner !== null;
+  const type = isWin ? 'win' : isLoss ? 'loss' : 'neutral';
+  addLog(result.reason, type);
+
+  // Sound
+  setTimeout(() => {
+    if (isWin) Audio.win();
+    else if (isLoss) Audio.lose();
+    else Audio.tie();
+  }, 300);
+
+  if (gameOver) {
+    setTimeout(() => {
+      if (winnerId === myId) { Audio.gameWin(); showEndOverlay(true, scores, myId, oppId); }
+      else if (winnerId === 'draw') { showEndOverlay('draw', scores, myId, oppId); }
+      else { Audio.gameLose(); showEndOverlay(false, scores, myId, oppId); }
+    }, 900);
+    return;
+  }
+
+  myPhase = 'resolve';
+  renderPhaseBar();
+  renderActionPanel();
+  updateInstrFromPhase();
+}
+
+// ===================== OVERLAYS =====================
+function showEndOverlay(won, scores, myId, oppId) {
+  const ov = document.createElement('div');
+  ov.className = 'overlay';
+  const isDraw = won === 'draw';
+  ov.innerHTML = `
+    <div class="overlay-box">
+      <div class="overlay-icon">${won===true?'👑':isDraw?'⚖️':'💀'}</div>
+      <div class="overlay-title ${won===true?'victory':isDraw?'neutral':'defeat'}">${won===true?'Victory!':isDraw?'A Draw!':'Defeated!'}</div>
+      <div class="overlay-sub">${won===true?'You have outwitted your opponent. Masterfully done.':isDraw?'Honour is satisfied on both sides.':'Your opponent saw through every move.'}</div>
+      <div class="overlay-stats">
+        <div class="ostat"><span class="ostat-label">Your Wins</span><span class="ostat-value">${scores?.[myId]??0}</span></div>
+        <div class="ostat"><span class="ostat-label">vs</span><span class="ostat-value" style="color:var(--text-dim)">—</span></div>
+        <div class="ostat"><span class="ostat-label">Opp Wins</span><span class="ostat-value">${scores?.[oppId]??0}</span></div>
+      </div>
+      <button class="btn btn-gold" onclick="location.reload()">⚔ Play Again</button>
+    </div>`;
+  document.body.appendChild(ov);
+}
+
+function showDisconnectOverlay() {
+  const ov = document.createElement('div');
+  ov.className = 'overlay';
+  ov.innerHTML = `
+    <div class="overlay-box">
+      <div class="overlay-icon">🔌</div>
+      <div class="overlay-title neutral">Opponent Left</div>
+      <div class="overlay-sub">Your opponent has disconnected from the duel.</div>
+      <button class="btn btn-gold" onclick="location.reload()">⚔ Find New Match</button>
+    </div>`;
+  document.body.appendChild(ov);
+}
+
+function updateConnBadge(online) {
+  const b = document.getElementById('connBadge');
+  if (!b) return;
+  b.className = 'conn-badge ' + (online ? 'online' : 'offline');
+  b.textContent = online ? '● Online' : '● Offline';
+}
+
+// ===================== LOG =====================
+function addLog(text, type) {
+  const list = document.getElementById('logList');
+  const el = document.createElement('div');
+  el.className = `log-entry ${type}`;
+  el.innerHTML = text;
+  list.insertBefore(el, list.firstChild);
+  while (list.children.length > 20) list.removeChild(list.lastChild);
+}
+
+// ===================== AUDIO =====================
+const Audio = (() => {
+  let ctx=null,masterGain=null,bgmGain=null,sfxGain=null;
+  let bgmPlaying=false,bgmNodes=[],muted=false,bgmBeat=0,bgmInterval=null;
+  const VM=0.72,VB=0.38,VS=0.7;
+
+  function init() {
+    if(ctx)return;
+    ctx=new(window.AudioContext||window.webkitAudioContext)();
+    masterGain=ctx.createGain();masterGain.gain.value=VM;
+    bgmGain=ctx.createGain();bgmGain.gain.value=VB;
+    sfxGain=ctx.createGain();sfxGain.gain.value=VS;
+    bgmGain.connect(masterGain);sfxGain.connect(masterGain);
+    masterGain.connect(ctx.destination);
+  }
+  function resume(){if(ctx&&ctx.state==='suspended')ctx.resume();}
+  function osc(type,freq,st,dur,gv,ge,dest){
+    const o=ctx.createOscillator(),g=ctx.createGain();
+    o.type=type;o.frequency.setValueAtTime(freq,st);
+    g.gain.setValueAtTime(gv,st);g.gain.exponentialRampToValueAtTime(Math.max(0.0001,ge),st+dur);
+    o.connect(g);g.connect(dest);o.start(st);o.stop(st+dur+0.01);
+  }
+  function noise(dur,gv,ge,ff,dest,st){
+    const buf=ctx.createBuffer(1,ctx.sampleRate*dur,ctx.sampleRate);
+    const d=buf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+    const src=ctx.createBufferSource(),filt=ctx.createBiquadFilter(),g=ctx.createGain();
+    src.buffer=buf;filt.type='bandpass';filt.frequency.value=ff;filt.Q.value=1.5;
+    g.gain.setValueAtTime(gv,st);g.gain.exponentialRampToValueAtTime(Math.max(0.0001,ge),st+dur);
+    src.connect(filt);filt.connect(g);g.connect(dest);src.start(st);src.stop(st+dur+0.01);
+  }
+
+  const sfx={
+    cardPick:()=>{init();resume();const t=ctx.currentTime;noise(0.08,0.35,0.001,4000,sfxGain,t);osc('sine',900,t,0.06,0.12,0.001,sfxGain);},
+    cardPlay:()=>{init();resume();const t=ctx.currentTime;noise(0.12,0.5,0.001,1200,sfxGain,t);osc('sine',300,t,0.1,0.25,0.001,sfxGain);},
+    declare:()=>{init();resume();const t=ctx.currentTime;osc('sine',880,t,0.3,0.18,0.001,sfxGain);osc('sine',1100,t+0.05,0.25,0.14,0.001,sfxGain);},
+    reveal:()=>{init();resume();const t=ctx.currentTime;const o=ctx.createOscillator(),g=ctx.createGain();o.type='sawtooth';o.frequency.setValueAtTime(200,t);o.frequency.exponentialRampToValueAtTime(800,t+0.25);g.gain.setValueAtTime(0.001,t);g.gain.linearRampToValueAtTime(0.2,t+0.08);g.gain.exponentialRampToValueAtTime(0.001,t+0.3);o.connect(g);g.connect(sfxGain);o.start(t);o.stop(t+0.35);noise(0.18,0.3,0.001,3000,sfxGain,t+0.05);},
+    callBluff:()=>{init();resume();const t=ctx.currentTime;osc('square',440,t,0.08,0.15,0.001,sfxGain);osc('square',466,t+0.04,0.1,0.15,0.001,sfxGain);osc('square',494,t+0.08,0.12,0.15,0.001,sfxGain);noise(0.15,0.2,0.001,800,sfxGain,t);},
+    win:()=>{init();resume();const t=ctx.currentTime;[523,659,784,1047].forEach((f,i)=>{osc('triangle',f,t+i*0.12,0.25,0.22,0.001,sfxGain);osc('sine',f*2,t+i*0.12,0.18,0.08,0.001,sfxGain);});},
+    lose:()=>{init();resume();const t=ctx.currentTime;[392,330,294,220].forEach((f,i)=>osc('triangle',f,t+i*0.13,0.25,0.2,0.001,sfxGain));noise(0.4,0.15,0.001,400,sfxGain,t);},
+    tie:()=>{init();resume();const t=ctx.currentTime;osc('triangle',440,t,0.2,0.12,0.001,sfxGain);osc('triangle',440,t+0.18,0.2,0.12,0.001,sfxGain);},
+    gameWin:()=>{init();resume();const t=ctx.currentTime;[[523,659,784],[587,740,880],[659,831,988],[784,988,1175]].forEach(([a,b,c],i)=>{const s=t+i*0.22;osc('triangle',a,s,0.4,0.18,0.001,sfxGain);osc('triangle',b,s,0.4,0.14,0.001,sfxGain);osc('triangle',c,s,0.4,0.1,0.001,sfxGain);});osc('sine',1047,t+0.88,0.6,0.22,0.001,sfxGain);},
+    gameLose:()=>{init();resume();const t=ctx.currentTime;osc('triangle',220,t,0.5,0.2,0.001,sfxGain);osc('triangle',196,t+0.3,0.5,0.2,0.001,sfxGain);osc('triangle',165,t+0.6,0.7,0.2,0.001,sfxGain);noise(0.8,0.25,0.001,300,sfxGain,t);},
+    hover:()=>{init();resume();const t=ctx.currentTime;osc('sine',1400,t,0.04,0.05,0.001,sfxGain);},
+  };
+
+  const BGM_MID=[146.83,174.61,220,261.63,293.66,220,196,174.61];
+  const BGM_HI=[587.33,698.46,880,1046.5];
+  const BGM_BASS=[73.42,87.31,110,130.81,146.83];
+
+  function startDrone(){
+    [73.42,110,146.83,220].forEach(f=>{
+      const o=ctx.createOscillator(),g=ctx.createGain(),filt=ctx.createBiquadFilter();
+      filt.type='lowpass';filt.frequency.value=400;o.type='sawtooth';o.frequency.value=f;
+      const lfo=ctx.createOscillator(),lg=ctx.createGain();
+      lfo.frequency.value=0.12+Math.random()*0.08;lg.gain.value=1.5;
+      lfo.connect(lg);lg.connect(o.detune);lfo.start();
+      g.gain.value=0.0001;g.gain.linearRampToValueAtTime(0.04,ctx.currentTime+3);
+      o.connect(filt);filt.connect(g);g.connect(bgmGain);o.start();
+      bgmNodes.push(o,lfo);
+    });
+  }
+
+  function scheduleBeat(){
+    if(!bgmPlaying)return;
+    const t=ctx.currentTime,beat=60/76;
+    if(bgmBeat%2===0){const n=BGM_BASS[Math.floor(bgmBeat/2)%BGM_BASS.length];osc('triangle',n,t,beat*1.8,0.28,0.001,bgmGain);osc('sine',n/2,t,beat*2,0.18,0.001,bgmGain);}
+    if([0,3,5,7].includes(bgmBeat%8)){const n=BGM_MID[bgmBeat%BGM_MID.length];const o=ctx.createOscillator(),g=ctx.createGain();o.type='triangle';o.frequency.value=n;g.gain.setValueAtTime(0.001,t);g.gain.linearRampToValueAtTime(0.14,t+0.01);g.gain.exponentialRampToValueAtTime(0.001,t+beat*0.7);o.connect(g);g.connect(bgmGain);o.start(t);o.stop(t+beat+0.05);}
+    if(bgmBeat%4===2){osc('sine',BGM_HI[Math.floor(Math.random()*BGM_HI.length)],t,beat*0.4,0.06,0.001,bgmGain);}
+    if(bgmBeat%4===0||bgmBeat%4===2){noise(0.08,bgmBeat%4===0?0.18:0.1,0.001,bgmBeat%4===0?120:3000,bgmGain,t);if(bgmBeat%4===0)osc('sine',60,t,0.12,0.22,0.001,bgmGain);}
+    bgmBeat=(bgmBeat+1)%64;
+    bgmInterval=setTimeout(()=>{if(bgmPlaying)scheduleBeat();},(60/76*1000)-30);
+  }
+
+  function startBGM(){
+    if(bgmPlaying)return;init();resume();bgmPlaying=true;startDrone();scheduleBeat();
+  }
+  function stopBGM(){
+    bgmPlaying=false;if(bgmInterval)clearTimeout(bgmInterval);
+    bgmNodes.forEach(n=>{try{n.stop();}catch(e){}});bgmNodes=[];bgmBeat=0;
+  }
+  function toggleMute(){
+    init();muted=!muted;masterGain.gain.linearRampToValueAtTime(muted?0:VM,ctx.currentTime+0.2);return muted;
+  }
+  function toggleBGM(){if(bgmPlaying){stopBGM();return false;}else{startBGM();return true;}}
+
+  return {...sfx,init,resume,startBGM,stopBGM,toggleMute,toggleBGM,isMuted:()=>muted,isBGMPlaying:()=>bgmPlaying};
+})();
+
+function handleBGMToggle(){
+  const on=Audio.toggleBGM();
+  ['bgmBtn','bgmBtn2'].forEach(id=>{const b=document.getElementById(id);if(b){b.textContent=on?'🎵 Music: ON':'🎵 Music: OFF';b.classList.toggle('off',!on);}});
+}
+function handleMuteToggle(){
+  const m=Audio.toggleMute();
+  ['muteBtn','muteBtn2'].forEach(id=>{const b=document.getElementById(id);if(b){b.textContent=m?'🔇 Sound: OFF':'🔊 Sound: ON';b.classList.toggle('off',m);}});
+}
+
+document.addEventListener('click',function unlock(){Audio.init();Audio.resume();document.removeEventListener('click',unlock);},{once:true});
+</script>
+</body>
+</html>
